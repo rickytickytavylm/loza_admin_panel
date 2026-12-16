@@ -10,6 +10,7 @@
     users: [],
     payments: [],
     liveClubSeats: [],
+    liveClubSessions: [],
     feedPosts: [],
     movies: [],
     selectedPostId: '',
@@ -1135,25 +1136,110 @@
     </section>`;
   }
 
+  function liveSeatStatusLabel(status) {
+    return { paid: 'Оплачено', manual: 'На месте', pending: 'Бронь', cancelled: 'Отменено' }[status] || status || '—';
+  }
+
+  function liveSeatRow(seat, sessions) {
+    const moveOptions = sessions
+      .filter((session) => session.id !== seat.sessionId)
+      .map((session) => `<option value="${esc(session.id)}">${fmtDateTime(session.startsAt)}</option>`)
+      .join('');
+    const displayName = seat.name || seat.user?.name || 'Без имени';
+    const email = seat.email || seat.user?.email || '—';
+    const phone = seat.phone || seat.user?.phone || '';
+    return `<tr>
+      <td><strong>${esc(displayName)}</strong></td>
+      <td><div>${esc(email)}</div><div class="muted">${esc(phone)}</div></td>
+      <td><span class="pay-pill${seat.status === 'cancelled' ? '' : ' is-active'}">${liveSeatStatusLabel(seat.status)}</span>${seat.amountRub != null ? `<div class="muted">${seat.amountRub} ₽</div>` : ''}</td>
+      <td>${fmtDateTime(seat.paidAt)}</td>
+      <td>${seat.note ? esc(seat.note) : ''}</td>
+      <td class="live-seat-actions">
+        ${seat.status !== 'cancelled' && moveOptions ? `<select data-seat-move="${esc(seat.id)}"><option value="">→ перенести</option>${moveOptions}</select>` : ''}
+        ${seat.status !== 'cancelled' ? `<button type="button" class="danger" data-seat-cancel="${esc(seat.id)}">Отменить</button>` : ''}
+      </td>
+    </tr>`;
+  }
+
   function renderLiveClubAdmin() {
-    const seats = state.liveClubSeats || [];
-    const cards = seats.map((seat) => `<article class="pay-card">
-      <div class="pay-card-top">
-        <strong>${esc(seat.name || seat.email || 'Без имени')}</strong>
-        <span class="pay-pill is-active">Оплачено</span>
-      </div>
-      <div class="pay-card-meta">
-        <span>${esc(seat.email || 'Нет почты')}</span>
-        <span>${esc(seat.phone || 'Нет телефона')}</span>
-        <span>${seat.amountRub != null ? `${seat.amountRub} ₽` : 'Сумма не пришла'}</span>
-        <span>${fmtDateTime(seat.paidAt)}</span>
-      </div>
-    </article>`).join('');
+    const sessions = state.liveClubSessions || [];
+    const unassigned = state.liveClubSeats || [];
+    const sessionCards = sessions.map((session) => {
+      const active = session.seats.filter((seat) => seat.status !== 'cancelled');
+      const free = Math.max(0, session.capacity - active.length);
+      const rows = session.seats.map((seat) => liveSeatRow(seat, sessions)).join('');
+      return `<article class="pay-card">
+        <div class="pay-card-top">
+          <strong>${fmtDateTime(session.startsAt)}</strong>
+          <span class="pay-pill${session.isOpen ? ' is-active' : ''}">${session.isOpen ? 'Запись открыта' : 'Закрыта'}</span>
+        </div>
+        <div class="pay-card-meta">
+          <span>Занято ${active.length} из ${session.capacity} (свободно ${free})</span>
+          ${session.note ? `<span>${esc(session.note)}</span>` : ''}
+        </div>
+        <div class="chat-admin-actions">
+          <button type="button" data-session-toggle="${esc(session.id)}" data-open="${session.isOpen ? '0' : '1'}">${session.isOpen ? 'Закрыть запись' : 'Открыть запись'}</button>
+          <button type="button" data-session-export="${esc(session.id)}">Скачать Excel</button>
+          <button type="button" class="danger" data-session-delete="${esc(session.id)}">Удалить дату</button>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Имя</th><th>Контакты</th><th>Статус</th><th>Оплата</th><th>Заметка</th><th></th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="6" class="muted">Пока никто не записан</td></tr>'}</tbody>
+          </table>
+        </div>
+      </article>`;
+    }).join('');
+    const unassignedRows = unassigned.map((seat) => liveSeatRow(seat, sessions)).join('');
     return `<section class="admin-card tab-panel">
-      <h2>Живой клуб</h2>
-      <p>Москва, 3-й Сыромятнический переулок, 3/9с2. Старт 7 октября, по средам в 19:30, 1,5 часа. В группе 7 мест.</p>
-      <p>Оплатили место: ${seats.length} из 7.</p>
-      <div class="feed-admin-list">${cards || '<p class="muted">Пока никто не оплатил место. Подписка клуба сюда не попадает.</p>'}</div>
+      <div class="admin-section-head">
+        <div>
+          <h2>Живой клуб</h2>
+          <p>Москва, 3-й Сыромятнический переулок, 3/9с2. По средам в 19:30, 1,5 часа. Управление датами, стульями и записями.</p>
+        </div>
+        <button type="button" data-export-all>Excel — все записи</button>
+      </div>
+      <form class="admin-form" id="live-session-form">
+        <label>Новая дата
+          <input id="live-session-date" required type="datetime-local" />
+        </label>
+        <label>Стульев
+          <input id="live-session-capacity" min="1" required type="number" value="7" />
+        </label>
+        <label>Заметка
+          <input id="live-session-note" placeholder="необязательно" />
+        </label>
+        <button type="submit">Добавить дату</button>
+      </form>
+      <div class="feed-admin-list">${sessionCards || '<p class="muted">Дат пока нет — добавьте первую.</p>'}</div>
+      ${unassigned.length ? `<h3>Оплаты без даты</h3>
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead><tr><th>Имя</th><th>Контакты</th><th>Статус</th><th>Оплата</th><th>Заметка</th><th></th></tr></thead>
+          <tbody>${unassignedRows}</tbody>
+        </table>
+      </div>` : ''}
+      <h3>Закрыть стул вручную</h3>
+      <p class="muted">Для тех, кто бронирует место и платит на занятии.</p>
+      <form class="admin-form" id="live-seat-form">
+        <label>Имя
+          <input id="live-seat-name" required />
+        </label>
+        <label>Телефон
+          <input id="live-seat-phone" />
+        </label>
+        <label>Email
+          <input id="live-seat-email" />
+        </label>
+        <label>Дата
+          <select id="live-seat-session" required>
+            <option value="" disabled selected>Выбрать дату</option>
+            ${sessions.map((session) => `<option value="${esc(session.id)}">${fmtDateTime(session.startsAt)}</option>`).join('')}
+          </select>
+        </label>
+        <button type="submit">Добавить место</button>
+      </form>
+      <p class="status" id="live-status"></p>
     </section>`;
   }
 
@@ -1226,6 +1312,111 @@
     if (state.tab === 'sources') bindSourcesTab();
     if (state.tab === 'content') bindContent();
     if (state.tab === 'announce') bindAnnounce();
+    if (state.tab === 'live') bindLiveClub();
+  }
+
+  async function reloadLiveClub(status) {
+    try {
+      const liveClub = await API.liveClub();
+      state.liveClubSeats = liveClub.seats || [];
+      state.liveClubSessions = liveClub.sessions || [];
+    } catch (error) {
+      status = error instanceof Error ? error.message : 'Не удалось обновить данные';
+    }
+    render();
+    const box = document.getElementById('live-status');
+    if (box && status) box.textContent = status;
+  }
+
+  function bindLiveClub() {
+    const setStatus = (text) => {
+      const box = document.getElementById('live-status');
+      if (box) box.textContent = text;
+    };
+
+    document.getElementById('live-session-form')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const date = document.getElementById('live-session-date').value;
+      const capacity = Number(document.getElementById('live-session-capacity').value) || 7;
+      const note = document.getElementById('live-session-note').value.trim();
+      if (!date) return;
+      try {
+        await API.liveClubCreateSession({ startsAt: new Date(date).toISOString(), capacity, note: note || null });
+        reloadLiveClub('Дата добавлена');
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : 'Не удалось добавить дату');
+      }
+    });
+
+    document.querySelectorAll('[data-session-toggle]').forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await API.liveClubUpdateSession(btn.dataset.sessionToggle, { isOpen: btn.dataset.open === '1' });
+          reloadLiveClub();
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Не удалось обновить дату');
+        }
+      };
+    });
+
+    document.querySelectorAll('[data-session-delete]').forEach((btn) => {
+      btn.onclick = async () => {
+        if (!window.confirm('Удалить дату? Записи перейдут в «Оплаты без даты».')) return;
+        try {
+          await API.liveClubDeleteSession(btn.dataset.sessionDelete);
+          reloadLiveClub('Дата удалена');
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Не удалось удалить дату');
+        }
+      };
+    });
+
+    document.querySelectorAll('[data-session-export]').forEach((btn) => {
+      btn.onclick = () => API.liveClubExport(btn.dataset.sessionExport).catch(() => setStatus('Экспорт не удался'));
+    });
+    document.querySelector('[data-export-all]')?.addEventListener('click', () => {
+      API.liveClubExport().catch(() => setStatus('Экспорт не удался'));
+    });
+
+    document.getElementById('live-seat-form')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const name = document.getElementById('live-seat-name').value.trim();
+      const phone = document.getElementById('live-seat-phone').value.trim();
+      const email = document.getElementById('live-seat-email').value.trim();
+      const sessionId = document.getElementById('live-seat-session').value;
+      if (!name || !sessionId) return;
+      try {
+        await API.liveClubCreateSeat({ sessionId, name, phone: phone || null, email: email || null, status: 'manual' });
+        reloadLiveClub('Место добавлено');
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : 'Не удалось добавить место');
+      }
+    });
+
+    document.querySelectorAll('[data-seat-move]').forEach((select) => {
+      select.addEventListener('change', async () => {
+        const sessionId = select.value;
+        if (!sessionId) return;
+        try {
+          await API.liveClubUpdateSeat(select.dataset.seatMove, { sessionId });
+          reloadLiveClub('Перенесено');
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Не удалось перенести');
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-seat-cancel]').forEach((btn) => {
+      btn.onclick = async () => {
+        if (!window.confirm('Отменить место?')) return;
+        try {
+          await API.liveClubUpdateSeat(btn.dataset.seatCancel, { status: 'cancelled' });
+          reloadLiveClub('Место отменено');
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Не удалось отменить место');
+        }
+      };
+    });
   }
 
   function bindPayments() {
@@ -2142,6 +2333,7 @@
     state.users = users.users || [];
     state.payments = payments.payments || [];
     state.liveClubSeats = liveClub.seats || [];
+    state.liveClubSessions = liveClub.sessions || [];
     state.chatRooms = chats.rooms || [];
     state.feedPosts = feed.posts || [];
     state.movies = movies.movies || [];

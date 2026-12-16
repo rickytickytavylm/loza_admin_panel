@@ -85,6 +85,28 @@
     prodamusEvents: (query) =>
       request(`/admin/prodamus-events${query ? `?${query}` : ''}`),
     liveClub: () => request('/admin/live-club'),
+    liveClubCreateSession: (data) =>
+      request('/admin/live-club/sessions', { method: 'POST', body: JSON.stringify(data) }),
+    liveClubUpdateSession: (sessionId, data) =>
+      request(`/admin/live-club/sessions/${encodeURIComponent(sessionId)}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    liveClubDeleteSession: (sessionId) =>
+      request(`/admin/live-club/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }),
+    liveClubCreateSeat: (data) =>
+      request('/admin/live-club/seats', { method: 'POST', body: JSON.stringify(data) }),
+    liveClubUpdateSeat: (seatId, data) =>
+      request(`/admin/live-club/seats/${encodeURIComponent(seatId)}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    liveClubExport: async (sessionId) => {
+      const response = await fetch(`${API_URL}/admin/live-club/export${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`, {
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      if (!response.ok) throw new Error(`EXPORT ${response.status}`);
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `live-club${sessionId ? `-${sessionId}` : ''}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    },
     chatRooms: () => request('/admin/chat/rooms'),
     createChatRoom: (data) =>
       request('/admin/chat/rooms', { method: 'POST', body: JSON.stringify(data) }),
