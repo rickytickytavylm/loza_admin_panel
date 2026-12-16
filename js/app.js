@@ -1198,6 +1198,7 @@
           <p>Москва, 3-й Сыромятнический переулок, 3/9с2. По средам в 19:30, 1,5 часа. Управление датами, стульями и записями.</p>
         </div>
         <button type="button" data-export-all>Excel — все записи</button>
+        <button type="button" data-schema-sync>Обновить схему</button>
       </div>
       <form class="admin-form" id="live-session-form">
         <label>Новая дата
@@ -1376,6 +1377,19 @@
     });
     document.querySelector('[data-export-all]')?.addEventListener('click', () => {
       API.liveClubExport().catch(() => setStatus('Экспорт не удался'));
+    });
+    document.querySelector('[data-schema-sync]')?.addEventListener('click', async (event) => {
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      try {
+        const { results } = await API.schemaSync();
+        const errors = (results || []).filter((r) => r !== 'ok');
+        reloadLiveClub(errors.length ? `Схема: ${errors.length} ошибок — ${errors[0]}` : 'Схема обновлена');
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : 'Синхронизация не удалась');
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     document.getElementById('live-seat-form')?.addEventListener('submit', async (event) => {
