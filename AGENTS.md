@@ -25,3 +25,10 @@ Vanilla JS без сборки. `index.html` — версии ассетов ч�
 Админ-эндпоинты под `requireAdmin`. Токен: POST /api/auth/login
 (admin@loza.app). Полезные: /api/admin/summary, /users, /payments,
 /sources, /prodamus-events, /ai-debug, /schema-sync (POST).
+
+## Versionado de assets (IMPORTANTE)
+
+Al cambiar JS/CSS hay que bump TODOS estos lugares o el service worker sirve
+lo viejo: `index.html` (cada `?v=N`) y `sw.js` (`ASSET_VERSION`). En el PWA
+(`loza_classic_frontent_pwa`) son TRES: `?v=N`, `BUILD` en index.html y
+`ASSET_VERSION` en sw.js.
