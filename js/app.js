@@ -1140,7 +1140,7 @@
     return { paid: 'Оплачено', manual: 'На месте', pending: 'Бронь', cancelled: 'Отменено' }[status] || status || '—';
   }
 
-  function liveSeatRow(seat, sessions) {
+  function liveSeatCard(seat, sessions) {
     const moveOptions = sessions
       .filter((session) => session.id !== seat.sessionId)
       .map((session) => `<option value="${esc(session.id)}">${fmtDateTime(session.startsAt)}</option>`)
@@ -1148,17 +1148,24 @@
     const displayName = seat.name || seat.user?.name || 'Без имени';
     const email = seat.email || seat.user?.email || '—';
     const phone = seat.phone || seat.user?.phone || '';
-    return `<tr>
-      <td><strong>${esc(displayName)}</strong></td>
-      <td><div>${esc(email)}</div><div class="muted">${esc(phone)}</div></td>
-      <td><span class="pay-pill${seat.status === 'cancelled' ? '' : ' is-active'}">${liveSeatStatusLabel(seat.status)}</span>${seat.amountRub != null ? `<div class="muted">${seat.amountRub} ₽</div>` : ''}</td>
-      <td>${fmtDateTime(seat.paidAt)}</td>
-      <td>${seat.note ? esc(seat.note) : ''}</td>
-      <td class="live-seat-actions">
-        ${seat.status !== 'cancelled' && moveOptions ? `<select data-seat-move="${esc(seat.id)}"><option value="">→ перенести</option>${moveOptions}</select>` : ''}
-        ${seat.status !== 'cancelled' ? `<button type="button" class="danger" data-seat-cancel="${esc(seat.id)}">Отменить</button>` : ''}
-      </td>
-    </tr>`;
+    const cancelled = seat.status === 'cancelled';
+    return `<article class="pay-card live-seat-card">
+      <div class="pay-card-top">
+        <strong>${esc(displayName)}</strong>
+        <span class="pay-pill${cancelled ? ' is-none' : ' is-active'}">${liveSeatStatusLabel(seat.status)}</span>
+      </div>
+      <div class="pay-card-meta">
+        <span>${esc(email)}</span>
+        ${phone ? `<span>${esc(phone)}</span>` : ''}
+        ${seat.amountRub != null ? `<span>${seat.amountRub} ₽</span>` : ''}
+        ${seat.paidAt ? `<span>Оплачено ${fmtDateTime(seat.paidAt)}</span>` : ''}
+        ${seat.note ? `<span>${esc(seat.note)}</span>` : ''}
+      </div>
+      ${!cancelled ? `<div class="chat-admin-actions">
+        ${moveOptions ? `<select data-seat-move="${esc(seat.id)}"><option value="">Перенести на…</option>${moveOptions}</select>` : ''}
+        <button type="button" class="danger" data-seat-cancel="${esc(seat.id)}">Отменить</button>
+      </div>` : ''}
+    </article>`;
   }
 
   function renderLiveClubAdmin() {
@@ -1167,7 +1174,7 @@
     const sessionCards = sessions.map((session) => {
       const active = session.seats.filter((seat) => seat.status !== 'cancelled');
       const free = Math.max(0, session.capacity - active.length);
-      const rows = session.seats.map((seat) => liveSeatRow(seat, sessions)).join('');
+      const rows = session.seats.map((seat) => liveSeatCard(seat, sessions)).join('');
       return `<article class="pay-card">
         <div class="pay-card-top">
           <strong>${fmtDateTime(session.startsAt)}</strong>
@@ -1182,15 +1189,10 @@
           <button type="button" data-session-export="${esc(session.id)}">Скачать Excel</button>
           <button type="button" class="danger" data-session-delete="${esc(session.id)}">Удалить дату</button>
         </div>
-        <div class="admin-table-wrap">
-          <table class="admin-table">
-            <thead><tr><th>Имя</th><th>Контакты</th><th>Статус</th><th>Оплата</th><th>Заметка</th><th></th></tr></thead>
-            <tbody>${rows || '<tr><td colspan="6" class="muted">Пока никто не записан</td></tr>'}</tbody>
-          </table>
-        </div>
+        <div class="pay-card-list">${rows || '<p class="muted">Пока никто не записан</p>'}</div>
       </article>`;
     }).join('');
-    const unassignedRows = unassigned.map((seat) => liveSeatRow(seat, sessions)).join('');
+    const unassignedRows = unassigned.map((seat) => liveSeatCard(seat, sessions)).join('');
     return `<section class="admin-card tab-panel">
       <div class="admin-section-head">
         <div>
@@ -1214,12 +1216,7 @@
       </form>
       <div class="feed-admin-list">${sessionCards || '<p class="muted">Дат пока нет — добавьте первую.</p>'}</div>
       ${unassigned.length ? `<h3>Оплаты без даты</h3>
-      <div class="admin-table-wrap">
-        <table class="admin-table">
-          <thead><tr><th>Имя</th><th>Контакты</th><th>Статус</th><th>Оплата</th><th>Заметка</th><th></th></tr></thead>
-          <tbody>${unassignedRows}</tbody>
-        </table>
-      </div>` : ''}
+      <div class="pay-card-list">${unassignedRows}</div>` : ''}
       <h3>Закрыть стул вручную</h3>
       <p class="muted">Для тех, кто бронирует место и платит на занятии.</p>
       <form class="admin-form" id="live-seat-form">
