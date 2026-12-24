@@ -1615,3 +1615,7 @@ button.danger {
 .admin-inline-form input {
   min-width: 220px;
 }
+.leads-title {
+  margin: 26px 0 4px;
+  font-size: 16px;
+}

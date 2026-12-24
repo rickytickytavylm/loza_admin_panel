@@ -12,6 +12,7 @@
     liveClubSeats: [],
     liveClubSessions: [],
     eventTickets: [],
+    eventLeads: [],
     eventTicketStats: null,
     feedPosts: [],
     movies: [],
@@ -823,6 +824,20 @@
       ${t.emailStatus !== 'sent' && t.email ? `<div class="pay-card-meta"><button type="button" class="admin-link" data-ticket-resend="${esc(t.id)}">Переотправить письмо</button></div>` : ''}
     </article>`).join('');
 
+    const leadCards = (state.eventLeads || []).filter((l) => l.status === 'started').map((l) => `<article class="pay-card">
+      <div class="pay-card-top">
+        <strong>${l.kind === 'online' ? 'Онлайн доступ' : 'Очное участие'}</strong>
+        <span class="pay-pill is-pending">Заявка</span>
+      </div>
+      <div class="pay-card-meta">
+        <span>${esc(l.name || '—')}</span>
+        <span>${esc(l.email)}</span>
+        <span>${esc(l.phone || 'Нет телефона')}</span>
+        <span>${fmtDateTime(l.createdAt)}</span>
+      </div>
+      <div class="pay-card-meta"><button type="button" class="admin-link" data-lead-paid="${esc(l.id)}">Оплата (тест) — создать билет и отправить письмо</button></div>
+    </article>`).join('');
+
     return `<section class="admin-card tab-panel">
       <h2>Билеты · «Ладно, только не ори»</h2>
       <p class="muted">Продажи через ссылки Продаамуса: очное участие (50) и онлайн доступ (100). Письмо-билет уходит автоматически после оплаты.</p>
@@ -836,6 +851,8 @@
       </form>
       <p id="tickets-status" class="status"></p>
       <div class="pay-card-list">${cards || '<p class="muted">Продаж пока нет</p>'}</div>
+      <h3 class="leads-title">Заявки без оплаты${state.eventTicketStats?.leadsOpen ? ` (${state.eventTicketStats.leadsOpen})` : ''}</h3>
+      <div class="pay-card-list">${leadCards || '<p class="muted">Незавершённых заявок нет</p>'}</div>
     </section>`;
   }
 
@@ -864,6 +881,22 @@
       const box = document.getElementById('tickets-status');
       if (box) box.textContent = text;
     };
+    document.querySelectorAll('[data-lead-paid]').forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          const payload = await API.mockLeadPaid(btn.dataset.leadPaid);
+          if (payload.ticket) state.eventTickets = [payload.ticket, ...state.eventTickets];
+          state.eventLeads = state.eventLeads.map((l) => l.id === payload.lead.id ? payload.lead : l);
+          render();
+          setStatus(payload.ticket && payload.ticket.emailStatus === 'sent'
+            ? `БИЛЕТ ${payload.ticket.ticketNo} создан, письмо отправлено`
+            : 'Билет создан, но письмо не ушло — проверьте статус');
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Не удалось');
+        }
+      };
+    });
     document.querySelectorAll('[data-ticket-resend]').forEach((btn) => {
       btn.onclick = async () => {
         btn.disabled = true;
@@ -2441,6 +2474,7 @@
     state.library = content.entries || [];
     state.sources = sources.items || [];
     state.eventTickets = eventTickets.tickets || [];
+    state.eventLeads = eventTickets.leads || [];
     state.eventTicketStats = eventTickets.stats || null;
     state.live.ok = true;
   }
