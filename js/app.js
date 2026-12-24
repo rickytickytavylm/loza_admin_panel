@@ -811,6 +811,7 @@
     const cards = (state.eventTickets || []).map((t) => `<article class="pay-card">
       <div class="pay-card-top">
         <strong>${esc(t.ticketNo)}</strong>
+        ${t.externalId && t.externalId.startsWith('TEST') ? '<span class="pay-pill">Тест</span>' : ''}
         <span class="pay-pill ${pill(t)}">${esc(emailLabel(t))}</span>
       </div>
       <div class="pay-card-meta">
