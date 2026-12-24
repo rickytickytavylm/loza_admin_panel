@@ -88,6 +88,8 @@
     eventTickets: () => request('/admin/event-tickets'),
     resendEventTicket: (id) =>
       request(`/admin/event-tickets/${id}/resend`, { method: 'POST' }),
+    testEventTicket: (data) =>
+      request('/admin/event-tickets/test', { method: 'POST', body: JSON.stringify(data) }),
     schemaSync: () => request('/admin/schema-sync', { method: 'POST' }),
     liveClubCreateSession: (data) =>
       request('/admin/live-club/sessions', { method: 'POST', body: JSON.stringify(data) }),

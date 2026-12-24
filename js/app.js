@@ -826,12 +826,40 @@
     return `<section class="admin-card tab-panel">
       <h2>Билеты · «Ладно, только не ори»</h2>
       <p class="muted">Продажи через ссылки Продаамуса: очное участие (50) и онлайн доступ (100). Письмо-билет уходит автоматически после оплаты.</p>
+      <form id="ticket-test-form" class="admin-inline-form">
+        <select id="ticket-test-kind">
+          <option value="offline">Очное участие</option>
+          <option value="online">Онлайн доступ</option>
+        </select>
+        <input id="ticket-test-email" type="email" placeholder="Почта для теста" required>
+        <button type="submit" class="admin-link">Тестовый билет</button>
+      </form>
       <p id="tickets-status" class="status"></p>
       <div class="pay-card-list">${cards || '<p class="muted">Продаж пока нет</p>'}</div>
     </section>`;
   }
 
   function bindTickets() {
+    const form = document.getElementById('ticket-test-form');
+    if (form) {
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        const email = document.getElementById('ticket-test-email').value.trim();
+        const kind = document.getElementById('ticket-test-kind').value;
+        const box = document.getElementById('tickets-status');
+        try {
+          const payload = await API.testEventTicket({ kind, email });
+          state.eventTickets = [payload.ticket, ...state.eventTickets];
+          render();
+          const st = document.getElementById('tickets-status');
+          if (st) st.textContent = payload.ticket.emailStatus === 'sent'
+            ? `Билет ${payload.ticket.ticketNo} создан, письмо отправлено`
+            : `Билет создан, но письмо не ушло: ${payload.ticket.emailStatus}`;
+        } catch (error) {
+          if (box) box.textContent = error instanceof Error ? error.message : 'Ошибка';
+        }
+      };
+    }
     const setStatus = (text) => {
       const box = document.getElementById('tickets-status');
       if (box) box.textContent = text;
