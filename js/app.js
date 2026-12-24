@@ -11,6 +11,8 @@
     payments: [],
     liveClubSeats: [],
     liveClubSessions: [],
+    eventTickets: [],
+    eventTicketStats: null,
     feedPosts: [],
     movies: [],
     selectedPostId: '',
@@ -205,6 +207,7 @@
       { id: 'payments', label: 'Оплаты' },
       { id: 'sources', label: 'Источники' },
       { id: 'live', label: 'Живой клуб' },
+      { id: 'tickets', label: 'Билеты' },
       { id: 'chats', label: 'Чаты' },
     ];
     return `<nav class="admin-tabs" aria-label="Разделы">
@@ -228,6 +231,11 @@
       posts: [[s.posts, 'Посты'], [s.users, 'Участники']],
       users: [[s.users, 'Участники'], [s.paidUsers, 'С доступом'], [s.waitingClub, 'Ждут открытия клуба']],
       payments: [[s.paidUsers, 'С доступом'], [s.pendingPayments, 'Начали оплату за 2 дня']],
+      tickets: state.eventTicketStats ? [
+        [`${state.eventTicketStats.offline.sold} / ${state.eventTicketStats.offline.capacity}`, 'Очное участие'],
+        [`${state.eventTicketStats.online.sold} / ${state.eventTicketStats.online.capacity}`, 'Онлайн доступ'],
+        [`${state.eventTicketStats.revenueRub} ₽`, 'Выручка'],
+      ] : [[0, 'Очное участие'], [0, 'Онлайн доступ'], ['0 ₽', 'Выручка']],
       chats: [[s.rooms, 'Чаты'], [s.messagesWeek, 'Сообщений / 7дн']],
       content: [[s.content, 'Материалы'], [s.movies, 'Киноклуб']],
     }[state.tab] || [[s.users, 'Пользователи'], [s.paidUsers, 'С доступом']];
@@ -793,6 +801,56 @@
     </section>`;
   }
 
+  function renderTickets() {
+    const emailLabel = (t) => t.emailStatus === 'sent' ? 'Отправлено'
+      : t.emailStatus === 'skipped' ? 'Не настроено'
+      : t.emailStatus === 'failed' ? 'Ошибка' : 'В очереди';
+    const pill = (t) => t.emailStatus === 'sent' ? 'is-active'
+      : t.emailStatus === 'failed' ? 'is-failed' : 'is-pending';
+    const cards = (state.eventTickets || []).map((t) => `<article class="pay-card">
+      <div class="pay-card-top">
+        <strong>${esc(t.ticketNo)}</strong>
+        <span class="pay-pill ${pill(t)}">${esc(emailLabel(t))}</span>
+      </div>
+      <div class="pay-card-meta">
+        <span>${t.kind === 'online' ? 'Онлайн доступ' : 'Очное участие'}</span>
+        <span>${esc(t.name || '—')}</span>
+        <span>${esc(t.email || 'Нет почты')}</span>
+        <span>${esc(t.phone || 'Нет телефона')}</span>
+        <span>${t.amountRub != null ? `${t.amountRub} ₽` : '—'}</span>
+        <span>${fmtDateTime(t.paidAt || t.createdAt)}</span>
+      </div>
+      ${t.emailStatus !== 'sent' && t.email ? `<div class="pay-card-meta"><button type="button" class="admin-link" data-ticket-resend="${esc(t.id)}">Переотправить письмо</button></div>` : ''}
+    </article>`).join('');
+
+    return `<section class="admin-card tab-panel">
+      <h2>Билеты · «Ладно, только не ори»</h2>
+      <p class="muted">Продажи через ссылки Продаамуса: очное участие (50) и онлайн доступ (100). Письмо-билет уходит автоматически после оплаты.</p>
+      <p id="tickets-status" class="status"></p>
+      <div class="pay-card-list">${cards || '<p class="muted">Продаж пока нет</p>'}</div>
+    </section>`;
+  }
+
+  function bindTickets() {
+    const setStatus = (text) => {
+      const box = document.getElementById('tickets-status');
+      if (box) box.textContent = text;
+    };
+    document.querySelectorAll('[data-ticket-resend]').forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          const payload = await API.resendEventTicket(btn.dataset.ticketResend);
+          state.eventTickets = state.eventTickets.map((t) => t.id === payload.ticket.id ? payload.ticket : t);
+          render();
+          setStatus(payload.ticket.emailStatus === 'sent' ? 'Письмо отправлено' : 'Письмо не ушло — проверьте почту');
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Не удалось отправить');
+        }
+      };
+    });
+  }
+
   function bindSourcesTab() {
     document.querySelectorAll('.src-label-input').forEach((input) => {
       input.addEventListener('change', async () => {
@@ -1249,6 +1307,7 @@
     if (state.tab === 'payments') return renderPayments();
     if (state.tab === 'sources') return renderSources();
     if (state.tab === 'live') return renderLiveClubAdmin();
+    if (state.tab === 'tickets') return renderTickets();
     if (state.tab === 'chats') return selectedRoom() ? renderChatThread(selectedRoom()) : renderChatRoomList();
     if (state.tab === 'movies') {
       state.tab = 'content';
@@ -1311,6 +1370,7 @@
     if (state.tab === 'content') bindContent();
     if (state.tab === 'announce') bindAnnounce();
     if (state.tab === 'live') bindLiveClub();
+    if (state.tab === 'tickets') bindTickets();
   }
 
   async function reloadLiveClub(status) {
@@ -2329,7 +2389,7 @@
   }
 
   async function loadDashboard() {
-    const [summary, users, payments, liveClub, chats, feed, movies, content, sources] = await Promise.all([
+    const [summary, users, payments, liveClub, chats, feed, movies, content, sources, eventTickets] = await Promise.all([
       API.summary(),
       API.users(),
       API.payments().catch(() => ({ payments: [] })),
@@ -2339,6 +2399,7 @@
       API.movies().catch(() => ({ movies: [] })),
       API.content().catch(() => ({ sections: [], entries: [] })),
       API.sources().catch(() => ({ items: [] })),
+      API.eventTickets().catch(() => ({ tickets: [], stats: null })),
     ]);
     state.summary = summary;
     state.users = users.users || [];
@@ -2351,6 +2412,8 @@
     state.librarySections = content.sections || [];
     state.library = content.entries || [];
     state.sources = sources.items || [];
+    state.eventTickets = eventTickets.tickets || [];
+    state.eventTicketStats = eventTickets.stats || null;
     state.live.ok = true;
   }
 

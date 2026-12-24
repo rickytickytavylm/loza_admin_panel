@@ -85,6 +85,9 @@
     prodamusEvents: (query) =>
       request(`/admin/prodamus-events${query ? `?${query}` : ''}`),
     liveClub: () => request('/admin/live-club'),
+    eventTickets: () => request('/admin/event-tickets'),
+    resendEventTicket: (id) =>
+      request(`/admin/event-tickets/${id}/resend`, { method: 'POST' }),
     schemaSync: () => request('/admin/schema-sync', { method: 'POST' }),
     liveClubCreateSession: (data) =>
       request('/admin/live-club/sessions', { method: 'POST', body: JSON.stringify(data) }),
