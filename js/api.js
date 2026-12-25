@@ -92,6 +92,8 @@
       request('/admin/event-tickets/test', { method: 'POST', body: JSON.stringify(data) }),
     mockLeadPaid: (id) =>
       request(`/admin/seminar-leads/${id}/mock-paid`, { method: 'POST' }),
+    cleanupTestTickets: () =>
+      request('/admin/event-tickets/cleanup-test', { method: 'POST' }),
     schemaSync: () => request('/admin/schema-sync', { method: 'POST' }),
     liveClubCreateSession: (data) =>
       request('/admin/live-club/sessions', { method: 'POST', body: JSON.stringify(data) }),

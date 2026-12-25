@@ -849,6 +849,7 @@
         </select>
         <input id="ticket-test-email" type="email" placeholder="Почта для теста" required>
         <button type="submit" class="admin-link">Тестовый билет</button>
+        <button type="button" class="admin-link" id="ticket-cleanup">Убрать тестовые</button>
       </form>
       <p id="tickets-status" class="status"></p>
       <div class="pay-card-list">${cards || '<p class="muted">Продаж пока нет</p>'}</div>
@@ -882,6 +883,21 @@
       const box = document.getElementById('tickets-status');
       if (box) box.textContent = text;
     };
+    const cleanupBtn = document.getElementById('ticket-cleanup');
+    if (cleanupBtn) {
+      cleanupBtn.onclick = async () => {
+        cleanupBtn.disabled = true;
+        try {
+          const payload = await API.cleanupTestTickets();
+          state.eventTickets = state.eventTickets.filter((t) => !(t.externalId || '').startsWith('TEST-'));
+          state.eventLeads = state.eventLeads.filter((l) => l.status !== 'paid' || state.eventTickets.some((t) => t.id === l.ticketId));
+          render();
+          setStatus(`Удалено: билетов ${payload.deletedTickets}, заявок ${payload.deletedLeads}`);
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Не удалось очистить');
+        }
+      };
+    }
     document.querySelectorAll('[data-lead-paid]').forEach((btn) => {
       btn.onclick = async () => {
         btn.disabled = true;
