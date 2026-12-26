@@ -849,7 +849,7 @@
         </select>
         <input id="ticket-test-email" type="email" placeholder="Почта для теста" required>
         <button type="submit" class="admin-link">Тестовый билет</button>
-        <button type="button" class="admin-link" id="ticket-cleanup">Убрать тестовые</button>
+        <button type="button" class="admin-link" id="ticket-cleanup">Очистить всё (тесты)</button>
       </form>
       <p id="tickets-status" class="status"></p>
       <div class="pay-card-list">${cards || '<p class="muted">Продаж пока нет</p>'}</div>
@@ -889,8 +889,8 @@
         cleanupBtn.disabled = true;
         try {
           const payload = await API.cleanupTestTickets();
-          state.eventTickets = state.eventTickets.filter((t) => !(t.externalId || '').startsWith('TEST-'));
-          state.eventLeads = state.eventLeads.filter((l) => l.status !== 'paid' || state.eventTickets.some((t) => t.id === l.ticketId));
+          state.eventTickets = [];
+          state.eventLeads = [];
           render();
           setStatus(`Удалено: билетов ${payload.deletedTickets}, заявок ${payload.deletedLeads}`);
         } catch (error) {
